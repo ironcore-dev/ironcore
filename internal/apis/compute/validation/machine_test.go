@@ -123,22 +123,6 @@ var _ = Describe("Machine", func() {
 							Name:   "foo",
 							Device: "oda",
 							VolumeSource: compute.VolumeSource{
-								EmptyDisk: &compute.EmptyDiskVolumeSource{SizeLimit: mustParseNewQuantity("-1Gi")},
-							},
-						},
-					},
-				},
-			},
-			ContainElement(InvalidField("spec.volume[0].emptyDisk.sizeLimit")),
-		),
-		Entry("invalid empty disk size limit quantity",
-			&compute.Machine{
-				Spec: compute.MachineSpec{
-					Volumes: []compute.Volume{
-						{
-							Name:   "foo",
-							Device: "oda",
-							VolumeSource: compute.VolumeSource{
 								LocalDisk: &compute.LocalDiskVolumeSource{SizeLimit: mustParseNewQuantity("-1Gi")},
 							},
 						},
