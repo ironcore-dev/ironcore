@@ -9,8 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out code
-        uses: actions/checkout@v7
-      - uses: imranismail/setup-kustomize@v3
+        uses: actions/checkout@v7.0.1
+      - uses: imranismail/setup-kustomize@v3.0.0
         with:
           kustomize-version: '5.7.1'
       - run: |
