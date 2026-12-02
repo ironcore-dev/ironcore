@@ -10,8 +10,8 @@ import (
 	"github.com/go-logr/logr"
 	computev1alpha1 "github.com/ironcore-dev/ironcore/api/compute/v1alpha1"
 	networkingv1alpha1 "github.com/ironcore-dev/ironcore/api/networking/v1alpha1"
+	"github.com/ironcore-dev/ironcore/utils/claimmanager"
 	"github.com/ironcore-dev/ironcore/utils/equality"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/lru"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -53,26 +53,11 @@ func (r *NetworkInterfaceReleaseReconciler) reconcileExists(ctx context.Context,
 
 func (r *NetworkInterfaceReleaseReconciler) networkInterfaceClaimExists(ctx context.Context, nic *networkingv1alpha1.NetworkInterface) (bool, error) {
 	claimRef := nic.Spec.MachineRef
-	if _, ok := r.AbsenceCache.Get(claimRef.UID); ok {
-		return false, nil
-	}
-
-	claimer := &metav1.PartialObjectMetadata{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: computev1alpha1.SchemeGroupVersion.String(),
-			Kind:       "Machine",
-		},
-	}
-	claimerKey := client.ObjectKey{Namespace: nic.Namespace, Name: claimRef.Name}
-	if err := r.APIReader.Get(ctx, claimerKey, claimer); err != nil {
-		if !apierrors.IsNotFound(err) {
-			return false, fmt.Errorf("error getting claiming machine %s: %w", claimRef.Name, err)
-		}
-
-		r.AbsenceCache.Add(claimRef.UID, nil)
-		return false, nil
-	}
-	return true, nil
+	return claimmanager.ClaimerExists(ctx, r.APIReader, r.AbsenceCache,
+		computev1alpha1.SchemeGroupVersion.WithKind("Machine"),
+		client.ObjectKey{Namespace: nic.Namespace, Name: claimRef.Name},
+		claimRef.UID,
+	)
 }
 
 func (r *NetworkInterfaceReleaseReconciler) releaseNetworkInterface(ctx context.Context, nic *networkingv1alpha1.NetworkInterface) error {
