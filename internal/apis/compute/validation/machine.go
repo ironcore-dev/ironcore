@@ -216,14 +216,6 @@ func validateVolumeSource(source *compute.VolumeSource, fldPath *field.Path) fie
 			allErrs = append(allErrs, field.Invalid(fldPath.Child("volumeRef").Child("name"), source.VolumeRef.Name, msg))
 		}
 	}
-	if source.EmptyDisk != nil {
-		if numDefs > 0 {
-			allErrs = append(allErrs, field.Forbidden(fldPath.Child("emptyDisk"), "must only specify one volume source"))
-		} else {
-			numDefs++
-			allErrs = append(allErrs, validateEmptyDiskVolumeSource(source.EmptyDisk, fldPath.Child("emptyDisk"))...)
-		}
-	}
 	if source.LocalDisk != nil {
 		if numDefs > 0 {
 			allErrs = append(allErrs, field.Forbidden(fldPath.Child("localDisk"), "must only specify one volume source"))
@@ -242,16 +234,6 @@ func validateVolumeSource(source *compute.VolumeSource, fldPath *field.Path) fie
 	}
 	if numDefs == 0 {
 		allErrs = append(allErrs, field.Invalid(fldPath, source, "must specify at least one volume source"))
-	}
-
-	return allErrs
-}
-
-func validateEmptyDiskVolumeSource(source *compute.EmptyDiskVolumeSource, fldPath *field.Path) field.ErrorList {
-	var allErrs field.ErrorList
-
-	if sizeLimit := source.SizeLimit; sizeLimit != nil {
-		allErrs = append(allErrs, ironcorevalidation.ValidateNonNegativeQuantity(*sizeLimit, fldPath.Child("sizeLimit"))...)
 	}
 
 	return allErrs
