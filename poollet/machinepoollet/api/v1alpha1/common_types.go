@@ -36,6 +36,8 @@ const (
 
 	NetworkInterfaceMappingAnnotation = "machinepoollet.ironcore.dev/networkinterfacemapping"
 
+	ProviderConditionTypesAnnotation = "machinepoollet.ironcore.dev/provider-condition-types"
+
 	FieldOwner       = "machinepoollet.ironcore.dev/field-owner"
 	MachineFinalizer = "machinepoollet.ironcore.dev/machine"
 
