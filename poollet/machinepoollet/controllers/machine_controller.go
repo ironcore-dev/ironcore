@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-logr/logr"
@@ -38,6 +40,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/tools/events"
 	"k8s.io/kubectl/pkg/util/fieldpath"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -522,12 +525,57 @@ func (r *MachineReconciler) updateMachineStatus(ctx context.Context, machine *co
 	machine.Status.ObservedGeneration = generation
 	machine.Status.Volumes = volumeStatuses
 	machine.Status.NetworkInterfaces = nicStatuses
+	log := ctrl.LoggerFrom(ctx)
+	previousTypes := sets.New[string]()
+	if v := machine.Annotations[v1alpha1.ProviderConditionTypesAnnotation]; v != "" {
+		previousTypes.Insert(strings.Split(v, ",")...)
+	}
+	currentTypes := sets.New[string]()
+	for _, cond := range iriMachine.Status.MachineConditions {
+		switch cond.Type {
+		case "Ready", "VolumesReady", "NetworkInterfacesReady":
+			// Computed by the poollet in ComputeMachineConditions.
+			continue
+		}
+		switch corev1.ConditionStatus(cond.Status) {
+		case corev1.ConditionTrue, corev1.ConditionFalse, corev1.ConditionUnknown:
+		default:
+			log.Info("Ignoring provider condition with invalid status", "Type", cond.Type, "Status", cond.Status)
+			continue
+		}
+		if err := conditionutils.UpdateSlice(&machine.Status.Conditions, cond.Type,
+			conditionutils.UpdateStatus(corev1.ConditionStatus(cond.Status)),
+			conditionutils.UpdateReason(cond.Reason),
+			conditionutils.UpdateMessage(cond.Message),
+		); err != nil {
+			return fmt.Errorf("error updating %s condition: %w", cond.Type, err)
+		}
+		if cond.LastTransitionTime != 0 {
+			for i := range machine.Status.Conditions {
+				if string(machine.Status.Conditions[i].Type) == cond.Type {
+					machine.Status.Conditions[i].LastTransitionTime = metav1.NewTime(time.Unix(0, cond.LastTransitionTime))
+				}
+			}
+		}
+		currentTypes.Insert(cond.Type)
+	}
+	machine.Status.Conditions = slices.DeleteFunc(machine.Status.Conditions, func(cond computev1alpha1.MachineCondition) bool {
+		return previousTypes.Has(string(cond.Type)) && !currentTypes.Has(string(cond.Type))
+	})
 	if err := ComputeMachineConditions(&machine.Status.Conditions, state, volumeStatuses, nicStatuses); err != nil {
 		return fmt.Errorf("error computing machine conditions: %w", err)
 	}
 
 	if err := r.Status().Patch(ctx, machine, client.MergeFrom(base)); err != nil {
 		return fmt.Errorf("error patching status: %w", err)
+	}
+
+	if !currentTypes.Equal(previousTypes) {
+		base := machine.DeepCopy()
+		metav1.SetMetaDataAnnotation(&machine.ObjectMeta, v1alpha1.ProviderConditionTypesAnnotation, strings.Join(sets.List(currentTypes), ","))
+		if err := r.Patch(ctx, machine, client.MergeFrom(base)); err != nil {
+			return fmt.Errorf("error patching provider condition types: %w", err)
+		}
 	}
 	return nil
 }
@@ -712,6 +760,7 @@ var iriMachineStateToMachineState = map[iri.MachineState]computev1alpha1.Machine
 	iri.MachineState_MACHINE_SUSPENDED:   computev1alpha1.MachineStateShutdown,
 	iri.MachineState_MACHINE_TERMINATED:  computev1alpha1.MachineStateTerminated,
 	iri.MachineState_MACHINE_TERMINATING: computev1alpha1.MachineStateTerminating,
+	iri.MachineState_MACHINE_STOPPED:     computev1alpha1.MachineStateShutdown,
 }
 
 func (r *MachineReconciler) convertIRIMachineState(state iri.MachineState) (computev1alpha1.MachineState, error) {
