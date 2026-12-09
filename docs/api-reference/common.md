@@ -296,7 +296,11 @@ Valid effects are NoSchedule, PreferNoSchedule and NoExecute.</p>
 <th>Description</th>
 </tr>
 </thead>
-<tbody><tr><td><p>&#34;NoSchedule&#34;</p></td>
+<tbody><tr><td><p>&#34;NoExecute&#34;</p></td>
+<td><p>TaintEffectNoExecute signals that running resources that do not tolerate the taint
+must be evicted from the pool. This is enforced by the taint eviction controller.</p>
+</td>
+</tr><tr><td><p>&#34;NoSchedule&#34;</p></td>
 <td><p>TaintEffectNoSchedule is not allowing new resources to be scheduled onto the resource pool unless they tolerate
 the taint, but allow all already-running resources to continue running. This is enforced by the scheduler.</p>
 </td>
@@ -367,7 +371,7 @@ TaintEffect
 </td>
 <td>
 <p>Effect indicates the taint effect to match. Empty means match all taint effects.
-When specified, allowed values are NoSchedule.</p>
+When specified, allowed values are NoSchedule, NoExecute.</p>
 </td>
 </tr>
 </tbody>
