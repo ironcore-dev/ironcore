@@ -8,9 +8,50 @@ import (
 	"fmt"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/lru"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+// ClaimerExists reports whether the claimer with the given key and UID exists.
+// A claimer that is missing or was recreated with a different UID does not exist.
+// The given UID is then added to absenceCache.
+// An empty UID never matches a claimer and is not cached.
+func ClaimerExists(
+	ctx context.Context,
+	reader client.Reader,
+	absenceCache *lru.Cache,
+	gvk schema.GroupVersionKind,
+	key client.ObjectKey,
+	uid types.UID,
+) (bool, error) {
+	if uid == "" {
+		return false, nil
+	}
+	if _, ok := absenceCache.Get(uid); ok {
+		return false, nil
+	}
+
+	claimer := &metav1.PartialObjectMetadata{}
+	claimer.SetGroupVersionKind(gvk)
+	if err := reader.Get(ctx, key, claimer); err != nil {
+		if !apierrors.IsNotFound(err) {
+			return false, fmt.Errorf("error getting claiming %s %s: %w", gvk.Kind, key.Name, err)
+		}
+
+		absenceCache.Add(uid, nil)
+		return false, nil
+	}
+
+	if claimer.UID != uid {
+		absenceCache.Add(uid, nil)
+		return false, nil
+	}
+	return true, nil
+}
 
 type ClaimState uint8
 

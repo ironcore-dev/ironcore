@@ -10,8 +10,7 @@ import (
 	"github.com/go-logr/logr"
 	computev1alpha1 "github.com/ironcore-dev/ironcore/api/compute/v1alpha1"
 	storagev1alpha1 "github.com/ironcore-dev/ironcore/api/storage/v1alpha1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"github.com/ironcore-dev/ironcore/utils/claimmanager"
 	"k8s.io/utils/lru"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
@@ -51,26 +50,11 @@ func (r *VolumeReleaseReconciler) reconcileExists(ctx context.Context, log logr.
 
 func (r *VolumeReleaseReconciler) volumeClaimExists(ctx context.Context, volume *storagev1alpha1.Volume) (bool, error) {
 	claimRef := volume.Spec.ClaimRef
-	if _, ok := r.AbsenceCache.Get(claimRef.UID); ok {
-		return false, nil
-	}
-
-	claimer := &metav1.PartialObjectMetadata{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: computev1alpha1.SchemeGroupVersion.String(),
-			Kind:       "Machine",
-		},
-	}
-	claimerKey := client.ObjectKey{Namespace: volume.Namespace, Name: claimRef.Name}
-	if err := r.APIReader.Get(ctx, claimerKey, claimer); err != nil {
-		if !apierrors.IsNotFound(err) {
-			return false, fmt.Errorf("error getting claiming machine %s: %w", claimRef.Name, err)
-		}
-
-		r.AbsenceCache.Add(claimRef.UID, nil)
-		return false, nil
-	}
-	return true, nil
+	return claimmanager.ClaimerExists(ctx, r.APIReader, r.AbsenceCache,
+		computev1alpha1.SchemeGroupVersion.WithKind("Machine"),
+		client.ObjectKey{Namespace: volume.Namespace, Name: claimRef.Name},
+		claimRef.UID,
+	)
 }
 
 func (r *VolumeReleaseReconciler) releaseVolume(ctx context.Context, volume *storagev1alpha1.Volume) error {

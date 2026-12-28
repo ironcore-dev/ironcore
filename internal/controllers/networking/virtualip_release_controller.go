@@ -9,8 +9,7 @@ import (
 
 	"github.com/go-logr/logr"
 	networkingv1alpha1 "github.com/ironcore-dev/ironcore/api/networking/v1alpha1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"github.com/ironcore-dev/ironcore/utils/claimmanager"
 	"k8s.io/utils/lru"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
@@ -50,26 +49,11 @@ func (r *VirtualIPReleaseReconciler) reconcileExists(ctx context.Context, log lo
 
 func (r *VirtualIPReleaseReconciler) virtualIPClaimExists(ctx context.Context, virtualIP *networkingv1alpha1.VirtualIP) (bool, error) {
 	claimRef := virtualIP.Spec.TargetRef
-	if _, ok := r.AbsenceCache.Get(claimRef.UID); ok {
-		return false, nil
-	}
-
-	claimer := &metav1.PartialObjectMetadata{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: networkingv1alpha1.SchemeGroupVersion.String(),
-			Kind:       "NetworkInterface",
-		},
-	}
-	claimerKey := client.ObjectKey{Namespace: virtualIP.Namespace, Name: claimRef.Name}
-	if err := r.APIReader.Get(ctx, claimerKey, claimer); err != nil {
-		if !apierrors.IsNotFound(err) {
-			return false, fmt.Errorf("error getting claiming virtual IP %s: %w", claimRef.Name, err)
-		}
-
-		r.AbsenceCache.Add(claimRef.UID, nil)
-		return false, nil
-	}
-	return true, nil
+	return claimmanager.ClaimerExists(ctx, r.APIReader, r.AbsenceCache,
+		networkingv1alpha1.SchemeGroupVersion.WithKind("NetworkInterface"),
+		client.ObjectKey{Namespace: virtualIP.Namespace, Name: claimRef.Name},
+		claimRef.UID,
+	)
 }
 
 func (r *VirtualIPReleaseReconciler) releaseVirtualIP(ctx context.Context, virtualIP *networkingv1alpha1.VirtualIP) error {
